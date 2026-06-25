@@ -1,0 +1,182 @@
+-- Khởi tạo chính xác thư viện Redz Hub UI bằng link của bạn
+local RedzLibrary = loadstring(game:HttpGet("https://raw.githubusercontent.com/tbao143/Library-ui/refs/heads/main/Redzhubui"))()
+
+-- Cấu trúc chuẩn tạo Window của Redz Hub UI
+local Window = RedzLibrary:MakeWindow({
+    Title = "IDK HUB v0.1",
+    SubTitle = "by idk",
+    LoadText = "Loading IDK HUB...",
+    SaveFolder = "IDKHub_GrowAGarden2"
+})
+
+-- Tạo Tab chính (Cấu trúc Redz Hub dùng :MakeTab)
+local FarmTab = Window:MakeTab({
+    Title = "Auto Farm",
+    Icon = "rbxassetid://1049060234"
+})
+
+-- Biến lưu trạng thái bật/tắt tính năng
+local _G = {
+    AutoBuySeeds = false,
+    SelectedSeed = "",
+    AutoPlant = false,
+    AutoHarvest = false,
+    AutoSell = false,
+    AutoSteal = false
+}
+
+-- HÀM QUÉT TỰ ĐỘNG TÊN HẠT GIỐNG TRONG GAME
+local DynamicSeedList = {}
+pcall(function()
+    local RS_Seeds = game:GetService("ReplicatedStorage"):FindFirstChild("Seeds") or game:GetService("ReplicatedStorage"):FindFirstChild("SeedTypes")
+    if RS_Seeds then
+        for _, seed in pairs(RS_Seeds:GetChildren()) do
+            table.insert(DynamicSeedList, seed.Name)
+        end
+    else
+        -- Cấu trúc ELSE dự phòng nếu game ẩn dữ liệu
+        DynamicSeedList = {"Basic Seed", "Tomato Seed", "Carrot Seed", "Pumpkin Seed", "Watermelon Seed"}
+    end
+end)
+
+_G.SelectedSeed = DynamicSeedList[1] or "Basic Seed"
+
+-- 1. TẠO DROPDOWN CHỌN HẠT GIỐNG (Chuẩn cấu trúc Redz Hub UI)
+FarmTab:AddDropdown({
+    Title = "Select Seed (Chọn Loại Hạt)",
+    Description = "Tự động quét hoặc dùng danh sách dự phòng",
+    Options = DynamicSeedList,
+    Default = _G.SelectedSeed,
+    Callback = function(Value)
+        _G.SelectedSeed = Value
+    end
+})
+
+-- 2. TỰ ĐỘNG MUA HẠT GIỐNG
+FarmTab:AddToggle({
+    Title = "Auto Buy Seeds (Tự Động Mua Hạt)",
+    Default = false,
+    Callback = function(Value)
+        _G.AutoBuySeeds = Value
+        task.spawn(function()
+            while _G.AutoBuySeeds do
+                pcall(function()
+                    if _G.SelectedSeed ~= "" then
+                        local ReplicatedStorage = game:GetService("ReplicatedStorage")
+                        local BuyRemote = ReplicatedStorage:FindFirstChild("BuySeed") 
+                            or ReplicatedStorage:FindFirstChild("PurchaseItem") 
+                            or (ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("Buy"))
+                        
+                        if BuyRemote then
+                            if BuyRemote:IsA("RemoteFunction") then
+                                BuyRemote:InvokeServer(_G.SelectedSeed, 1)
+                            elseif BuyRemote:IsA("RemoteEvent") then
+                                BuyRemote:FireServer(_G.SelectedSeed, 1)
+                            end
+                        end
+                    end
+                end)
+                task.wait(0.8)
+            end
+        end)
+    end
+})
+
+-- 3. TỰ ĐỘNG TRỒNG CÂY
+FarmTab:AddToggle({
+    Title = "Auto Plant Seeds (Tự Trồng Cây)",
+    Default = false,
+    Callback = function(Value)
+        _G.AutoPlant = Value
+        task.spawn(function()
+            while _G.AutoPlant do
+                local Character = game.Players.LocalPlayer.Character
+                local Tool = Character:FindFirstChildOfClass("Tool")
+                if Tool then
+                    if Tool:FindFirstChild("RemoteFunction") then
+                        Tool.RemoteFunction:InvokeServer("Plant")
+                    elseif Tool:FindFirstChild("RemoteEvent") then
+                        Tool.RemoteEvent:FireServer("Plant")
+                    end
+                end
+                task.wait(0.5)
+            end
+        end)
+    end
+})
+
+-- 4. TỰ ĐỘNG THU HOẠCH
+FarmTab:AddToggle({
+    Title = "Auto Harvest (Tự Thu Hoạch)",
+    Default = false,
+    Callback = function(Value)
+        _G.AutoHarvest = Value
+        task.spawn(function()
+            while _G.AutoHarvest do
+                pcall(function()
+                    for _, plot in pairs(game.Workspace.Plots:GetChildren()) do
+                        if plot:FindFirstChild("Owner") and plot.Owner.Value == game.Players.LocalPlayer then
+                            for _, plant in pairs(plot.Plants:GetChildren()) do
+                                if plant:FindFirstChild("ClickDetector") then
+                                    fireclickdetector(plant.ClickDetector)
+                                    task.wait(0.05)
+                                end
+                            end
+                        end
+                    end
+                end)
+                task.wait(1)
+            end
+        end)
+    end
+})
+
+-- 5. TỰ ĐỘNG ĐI TRỘM NÔNG SẢN HÀNG XÓM
+FarmTab:AddToggle({
+    Title = "Auto Steal Neighbor (Tự Động Đi Trộm)",
+    Default = false,
+    Callback = function(Value)
+        _G.AutoSteal = Value
+        task.spawn(function()
+            while _G.AutoSteal do
+                pcall(function()
+                    for _, plot in pairs(game.Workspace.Plots:GetChildren()) do
+                        if plot:FindFirstChild("Owner") and plot.Owner.Value ~= game.Players.LocalPlayer then
+                            for _, plant in pairs(plot.Plants:GetChildren()) do
+                                if plant:FindFirstChild("ClickDetector") and plant:FindFirstChild("PrimaryPart") then
+                                    game.Players.LocalPlayer.Character.HumanoidRootPart.CFrame = plant.PrimaryPart.CFrame
+                                    task.wait(0.2)
+                                    fireclickdetector(plant.ClickDetector)
+                                end
+                            end
+                        end
+                    end
+                end)
+                task.wait(3)
+            end
+        end)
+    end
+})
+
+-- 6. TỰ ĐỘNG BÁN NÔNG SẢN
+FarmTab:AddToggle({
+    Title = "Auto Sell Crops (Tự Động Bán)",
+    Default = false,
+    Callback = function(Value)
+        _G.AutoSell = Value
+        task.spawn(function()
+            while _G.AutoSell do
+                pcall(function()
+                    local SellPart = game.Workspace:FindFirstChild("SellZone") or game.Workspace:FindFirstChild("Merchant")
+                    if SellPart and game.Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                        local OldPos = game.Players.LocalPlayer.Character.HumanoidRootPart.CFrame
+                        game.Players.LocalPlayer.Character.HumanoidRootPart.CFrame = SellPart.CFrame
+                        task.wait(0.5)
+                        game.Players.LocalPlayer.Character.HumanoidRootPart.CFrame = OldPos
+                    end
+                end)
+                task.wait(5)
+            end
+        end)
+    end
+})
